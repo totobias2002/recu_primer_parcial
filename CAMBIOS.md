@@ -44,7 +44,8 @@ Cada actualización hace `delete` de toda la tabla `fleet`, así que la marca no
 Antes, `refresh()` hacía `store.replace(api.read())` sin mirar el contenido: una batería de 145 % se guardaba tal cual.
 
 - Ahora `validateRound()` revisa la ronda entera **antes** de escribir. Si alguna batería está fuera de 0..100 lanza `InvalidRoundException` y no se toca SQLite: queda la última copia válida, también después de reiniciar.
-- También se rechaza la ronda si una unidad llega sin id o sin sector (Gson puede dejar un campo en `null` aunque el tipo de Kotlin sea no nulo) o si hay un id repetido.
+- La API ahora se lee en un objeto de entrada, `RobotDto`, con todos los campos opcionales (`id`, `sector` y `battery` pueden venir ausentes o `null`). Recién después de validarlo se convierte en `Robot`. Así una batería ausente ya no se guarda como 0 % (Gson deja los `Int` que faltan en 0): se rechaza la ronda con "G1-02 no informa batería".
+- También se rechaza la ronda si una unidad llega sin id o sin sector, si hay un elemento `null` o si hay un id repetido.
 - La ronda vacía es válida y se acepta (se muestra "Unidades (0)").
 - El mensaje al operador dice el motivo y que se conserva la copia: "Ronda rechazada: AMR-03 informa batería 145 %, fuera de 0..100. Se conserva la última copia válida." Los demás errores siguen mostrando "Lectura fallida. Podés reintentar."
 
@@ -61,6 +62,8 @@ Todo en el AVD Pixel 7 (API 34), con `simulador.py` y `adb reverse tcp:8765 tcp:
 7. Con la ronda B guardada, pasé a `invalida` y actualicé: apareció el rechazo con el motivo, la lista siguió con las 2 unidades de B y la marca de revisada se mantuvo. Cerré el proceso, abrí sin red y mostró lo mismo. `11_ronda_invalida_rechazada`, `12_copia_valida_tras_reinicio`.
 8. Sin conexión (simulador apagado) y cerrando el proceso entre pasos: marcar y quitar "revisada" se mantiene, y el filtro sigue funcionando (1 unidad con el filtro, 3 sin él). `13_revisada_sin_red`.
 9. Con el teléfono en horizontal: la ficha abierta mantiene su estado, y marcar y quitar "revisada" funciona igual; al volver a vertical se conserva. `14_revisada_rotada`.
+
+10. Entradas raras con un servidor aparte (sin tocar `simulador.py`): batería ausente, elemento `null`, unidad sin id, id repetido y batería negativa. En los cinco casos la ronda se rechazó con su motivo y la copia válida de la ronda B quedó intacta.
 
 Otro arreglo menor: `network.xml` hacía fallar lint (error `NetworkSecurityConfig`, falta `includeSubdomains` en el dominio `localhost`); le agregué `includeSubdomains="false"`.
 

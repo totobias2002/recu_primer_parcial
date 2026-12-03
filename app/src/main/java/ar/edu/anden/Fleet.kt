@@ -13,21 +13,31 @@ data class Robot(val id: String, val sector: String, val battery: Int)
 /** La ronda que llegó de la API no es confiable: se rechaza completa y no se toca la copia local. */
 class InvalidRoundException(message: String) : Exception(message)
 
-/** Entrada externa: valida toda la ronda antes de que llegue a SQLite. La lista vacía es válida. */
-fun validateRound(rows: List<Robot>) {
-    rows.firstOrNull { (it.id as String?).isNullOrBlank() || (it.sector as String?) == null }?.let {
-        throw InvalidRoundException("Ronda rechazada: hay una unidad sin id o sin sector.")
-    }
-    rows.firstOrNull { it.battery !in 0..100 }?.let {
-        throw InvalidRoundException("Ronda rechazada: ${it.id} informa batería ${it.battery} %, fuera de 0..100.")
+/** Lo que llega crudo de la API: todo puede faltar o venir mal. Nunca se guarda sin pasar por validateRound. */
+data class RobotDto(val id: String?, val sector: String?, val battery: Int?)
+
+/**
+ * Entrada externa: valida toda la ronda antes de que llegue a SQLite y la convierte a Robot.
+ * Si algo está mal se rechaza la ronda completa. La lista vacía es válida.
+ */
+fun validateRound(raw: List<RobotDto?>): List<Robot> {
+    val rows = raw.map { dto ->
+        if (dto == null || dto.id.isNullOrBlank() || dto.sector == null)
+            throw InvalidRoundException("Ronda rechazada: hay una unidad sin id o sin sector.")
+        val battery = dto.battery
+            ?: throw InvalidRoundException("Ronda rechazada: ${dto.id} no informa batería.")
+        if (battery !in 0..100)
+            throw InvalidRoundException("Ronda rechazada: ${dto.id} informa batería $battery %, fuera de 0..100.")
+        Robot(dto.id, dto.sector, battery)
     }
     rows.groupBy { it.id }.entries.firstOrNull { it.value.size > 1 }?.let {
         throw InvalidRoundException("Ronda rechazada: el id ${it.key} está repetido.")
     }
+    return rows
 }
 
 interface FleetApi {
-    @GET("fleet") suspend fun read(): List<Robot>
+    @GET("fleet") suspend fun read(): List<RobotDto?>
 }
 
 class FleetStore(context: Context) : SQLiteOpenHelper(context, "anden.db", null, 2) {
@@ -95,8 +105,7 @@ class FleetRepository(context: Context) {
     fun markReviewed(id: String) = store.markReviewed(id)
     fun unmarkReviewed(id: String) = store.unmarkReviewed(id)
     suspend fun refresh(): List<Robot> {
-        val round = api.read()
-        validateRound(round)      // si falla, SQLite queda intacto (última copia válida)
+        val round = validateRound(api.read())   // si falla, SQLite queda intacto (última copia válida)
         store.replace(round)
         return local()
     }
