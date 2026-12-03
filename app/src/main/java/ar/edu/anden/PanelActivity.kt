@@ -26,7 +26,7 @@ class PanelActivity : ComponentActivity(), SensorEventListener {
         findViewById<ComposeView>(R.id.board).setContent {
             Board(
                 model.state.collectAsStateWithLifecycle().value,
-                { model.load(true) }, model::inspect, model::setOnlyLow, model::markReviewed
+                { model.load(true) }, model::inspect, model::setOnlyLow, model::markReviewed, model::unmarkReviewed
             )
         }
     }

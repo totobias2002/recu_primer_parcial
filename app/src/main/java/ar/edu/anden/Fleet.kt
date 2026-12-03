@@ -15,6 +15,9 @@ class InvalidRoundException(message: String) : Exception(message)
 
 /** Entrada externa: valida toda la ronda antes de que llegue a SQLite. La lista vacía es válida. */
 fun validateRound(rows: List<Robot>) {
+    rows.firstOrNull { (it.id as String?).isNullOrBlank() || (it.sector as String?) == null }?.let {
+        throw InvalidRoundException("Ronda rechazada: hay una unidad sin id o sin sector.")
+    }
     rows.firstOrNull { it.battery !in 0..100 }?.let {
         throw InvalidRoundException("Ronda rechazada: ${it.id} informa batería ${it.battery} %, fuera de 0..100.")
     }
@@ -47,6 +50,11 @@ class FleetStore(context: Context) : SQLiteOpenHelper(context, "anden.db", null,
     /** Idempotente: marcar dos veces el mismo id deja una sola fila. */
     fun markReviewed(id: String) {
         writableDatabase.execSQL("INSERT OR IGNORE INTO reviewed(id) VALUES (?)", arrayOf(id))
+    }
+
+    /** Idempotente: desmarcar algo que no estaba marcado no hace nada. */
+    fun unmarkReviewed(id: String) {
+        writableDatabase.execSQL("DELETE FROM reviewed WHERE id = ?", arrayOf(id))
     }
 
     fun read(): List<Robot> = readableDatabase.rawQuery(
@@ -85,6 +93,7 @@ class FleetRepository(context: Context) {
     fun local() = store.read()
     fun reviewed() = store.reviewedIds()
     fun markReviewed(id: String) = store.markReviewed(id)
+    fun unmarkReviewed(id: String) = store.unmarkReviewed(id)
     suspend fun refresh(): List<Robot> {
         val round = api.read()
         validateRound(round)      // si falla, SQLite queda intacto (última copia válida)

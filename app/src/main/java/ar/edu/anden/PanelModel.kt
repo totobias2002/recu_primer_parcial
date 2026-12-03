@@ -56,6 +56,13 @@ class PanelModel(app: Application, private val saved: SavedStateHandle) : Androi
         }
     }
 
+    fun unmarkReviewed(id: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { repo.unmarkReviewed(id) }
+            current.update { it.copy(reviewed = it.reviewed - id) }
+        }
+    }
+
     fun load(remote: Boolean) {
         if (current.value.busy) return
         current.update { it.copy(busy = true) }
